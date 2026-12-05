@@ -235,6 +235,23 @@ to move back.
 - `0018-screen-text-history.sh` — preserve the full scrollback row range for
   screen-relative text reads; viewport-relative reads retain grid bounds.
 
+- `0019-monotonic-present.sh` — never put a frame on screen that is older
+  than the one already there; the macOS terminal briefly showed a whole
+  earlier frame (typed text losing its last letter for a frame). Two
+  causes. Presents ran out of order: a render-thread frame reaches the
+  layer through the main queue from a Metal completion handler, while a
+  synchronous draw sets the contents on the main thread directly, so a late
+  frame could land on a newer one (a viewer re-claiming the pane does this
+  several times a run). Each frame now takes a number when it begins, under
+  the draw mutex (`Metal.frame_seq`), carries it through `Frame` to
+  `present`, and the layer, which keeps the number it shows in a `u64`
+  ivar, skips any frame that is not newer. And the swap chain reused a
+  surface the window server still held, which could then show that
+  surface's earlier picture: on macOS a frame whose surface
+  `IOSurfaceIsInUse` reports held draws into a fresh one. Under a busy main
+  thread the numbers alone did not help; both together took a Debug Mac
+  app from 9 step-backs in six recordings to 0.
+
 Dropped once upstream carried them: `0014-free-text-signature.patch`
 (`ghostty_surface_free_text` taking the surface, upstream `4803d58b`). A
 patch that only "already applies" is a liability — the day its context

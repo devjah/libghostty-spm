@@ -49,6 +49,11 @@ final class TerminalSurfaceCoordinator {
     var scaleFactor: () -> Double = { 2.0 }
     var viewSize: () -> (width: Double, height: Double) = { (0, 0) }
     var platformSetup: ((inout ghostty_surface_config_s) -> Void)?
+    /// Whether the view has the keyboard as its surface is created. Ghostty
+    /// creates every surface focused, and a view that never becomes first
+    /// responder hears no focus change to correct it, so its cursor blinks
+    /// as if it were typed into. Unset leaves Ghostty's default.
+    var hasKeyboardFocus: (() -> Bool)?
     var onMetricsUpdate: (() -> Void)?
     var onCellSizeDidChange: (() -> Void)?
 
@@ -203,6 +208,7 @@ final class TerminalSurfaceCoordinator {
         surface = newSurface
         surfaceSession = configuration.inMemorySession
         newSurface.setOcclusion(effectiveSurfaceVisible)
+        if let hasKeyboardFocus, !hasKeyboardFocus() { newSurface.setFocus(false) }
         // Wakeups must keep draining while the surface is merely occluded:
         // the app mailbox (titles, pwd, bell, child-exit) only empties in
         // ghostty_app_tick, and a full mailbox blocks the session's write

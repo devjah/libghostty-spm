@@ -8,6 +8,9 @@
 import Foundation
 import GhosttyKit
 import MSDisplayLink
+#if canImport(UIKit)
+    import UIKit
+#endif
 
 /// Shared terminal state and logic used by both UIKit and AppKit views.
 ///
@@ -104,14 +107,37 @@ final class TerminalSurfaceCoordinator {
     /// a stretch of idle frames so a quiet terminal costs no per-frame
     /// wakeups at all. All instances share one platform link.
     ///
-    /// The range floors at 60: letting the system drop to 30 while output
-    /// streams read as flicker on a scrolling screen. ProMotion displays may
-    /// go to 120.
+    /// `frameRateRange` picks its rate.
     private var displayLink: DisplayLink?
     private var idleFrameCount = 0
-    private static let displayLinkFrameRateRange = DisplayLinkFrameRateRange(
-        minimum: 60, maximum: 120, preferred: 120
-    )
+
+    /// A finger scrolls the screen, or its scroll still glides.
+    var isScrolling = false {
+        didSet {
+            guard isScrolling != oldValue, displayLink != nil else { return }
+            releaseDisplayLink()
+            ensureDisplayLink()
+        }
+    }
+
+    /// The range floors at 60: letting the system drop to 30 while output
+    /// streams read as flicker on a scrolling screen. ProMotion displays may
+    /// go to 120, but on an iPhone only under a scroll: a program that
+    /// redraws its status line keeps the link for as long as it runs, and
+    /// twice the wakeups there buy nothing but battery.
+    static func frameRateRange(isPhone: Bool, isScrolling: Bool) -> DisplayLinkFrameRateRange {
+        let most: Float = isPhone && !isScrolling ? 60 : 120
+        return DisplayLinkFrameRateRange(minimum: 60, maximum: most, preferred: most)
+    }
+
+    private static var isPhone: Bool {
+        #if canImport(UIKit)
+            UIDevice.current.userInterfaceIdiom == .phone
+        #else
+            false
+        #endif
+    }
+
     private static let idleFramesBeforeRelease = 30
 
     init() {
@@ -605,7 +631,9 @@ final class TerminalSurfaceCoordinator {
         }
         idleFrameCount = 0
         guard displayLink == nil else { return }
-        let link = DisplayLink(preferredFrameRateRange: Self.displayLinkFrameRateRange)
+        let link = DisplayLink(
+            preferredFrameRateRange: Self.frameRateRange(isPhone: Self.isPhone, isScrolling: isScrolling)
+        )
         link.delegatingObject(self)
         displayLink = link
         TerminalDebugLog.log(.lifecycle, "display link acquired")

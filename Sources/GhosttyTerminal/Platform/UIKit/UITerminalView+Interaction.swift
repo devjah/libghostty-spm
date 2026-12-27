@@ -661,6 +661,7 @@
                 #endif
                 TerminalDebugLog.log(.input, "touch scroll began")
                 stopMomentumScrolling()
+                core.isScrolling = true
 
             case .changed:
                 guard pointer.activeButton == nil else { return }
@@ -686,10 +687,12 @@
                     "touch scroll ended velocity=\(String(format: "%.2f", velocity.x))x\(String(format: "%.2f", velocity.y))"
                 )
                 startMomentumScrolling(velocity: velocity)
+                core.isScrolling = momentumScroll.displayLink != nil
 
             case .cancelled, .failed:
                 TerminalDebugLog.log(.input, "touch scroll cancelled")
                 stopMomentumScrolling()
+                core.isScrolling = false
 
             default:
                 break
@@ -758,6 +761,7 @@
             momentumScroll.displayLink?.invalidate()
             momentumScroll.displayLink = nil
             momentumScroll.velocity = .zero
+            core.isScrolling = false
         }
     }
 

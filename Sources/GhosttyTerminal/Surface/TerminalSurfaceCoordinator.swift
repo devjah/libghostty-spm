@@ -113,11 +113,33 @@ final class TerminalSurfaceCoordinator {
 
     /// A finger scrolls the screen, or its scroll still glides.
     var isScrolling = false {
-        didSet {
-            guard isScrolling != oldValue, displayLink != nil else { return }
-            releaseDisplayLink()
-            ensureDisplayLink()
-        }
+        didSet { scrollingDidChange(from: oldValue || isHostScrolling) }
+    }
+
+    /// A finger scrolls through a gesture of the host's own. Apart from
+    /// `isScrolling`, which this view's gestures clear when their glide ends.
+    var isHostScrolling = false {
+        didSet { scrollingDidChange(from: isScrolling || oldValue) }
+    }
+
+    /// The rate the display link asks for now.
+    var currentFrameRateRange: DisplayLinkFrameRateRange {
+        Self.frameRateRange(isPhone: Self.isPhone, isScrolling: isScrolling || isHostScrolling)
+    }
+
+    /// A link keeps the rate it was made with, so a new rate takes a new link.
+    /// A scroll takes one even with no frame owed, and keeps it until it ends:
+    /// a program that repaints in place wakes nothing here, as Ghostty's own
+    /// thread presents it, and without a link an iPhone shows that at 60.
+    private func scrollingDidChange(from wasScrolling: Bool) {
+        let scrolls = isScrolling || isHostScrolling
+        guard scrolls != wasScrolling, scrolls || displayLink != nil else { return }
+        releaseDisplayLink()
+        ensureDisplayLink()
+    }
+
+    var holdsDisplayLink: Bool {
+        displayLink != nil
     }
 
     /// The range floors at 60: letting the system drop to 30 while output
@@ -513,7 +535,7 @@ final class TerminalSurfaceCoordinator {
         }
         guard shouldRenderFrame(at: context.timestamp) else {
             idleFrameCount += 1
-            if idleFrameCount >= Self.idleFramesBeforeRelease {
+            if idleFrameCount >= Self.idleFramesBeforeRelease, !isScrolling, !isHostScrolling {
                 releaseDisplayLink()
             }
             return
@@ -631,9 +653,7 @@ final class TerminalSurfaceCoordinator {
         }
         idleFrameCount = 0
         guard displayLink == nil else { return }
-        let link = DisplayLink(
-            preferredFrameRateRange: Self.frameRateRange(isPhone: Self.isPhone, isScrolling: isScrolling)
-        )
+        let link = DisplayLink(preferredFrameRateRange: currentFrameRateRange)
         link.delegatingObject(self)
         displayLink = link
         TerminalDebugLog.log(.lifecycle, "display link acquired")

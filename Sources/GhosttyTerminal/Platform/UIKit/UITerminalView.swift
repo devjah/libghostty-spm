@@ -115,6 +115,15 @@
             core.setDisplayVisible(visible)
         }
 
+        /// Whether a finger scrolls this terminal through a gesture of the
+        /// host's own, such as one that sends a mouse-tracking program its
+        /// wheel. An iPhone then draws at up to 120 frames a second, as under
+        /// this view's own scroll. Set it back when the finger lifts.
+        public var isHostScrolling: Bool {
+            get { core.isHostScrolling }
+            set { core.isHostScrolling = newValue }
+        }
+
         public var surface: TerminalSurface? {
             core.surface
         }
